@@ -1,0 +1,56 @@
+
+name: Build OCLP EFI for MacBook7,1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout my repository
+        uses: actions/checkout@v4
+
+      - name: Checkout official OCLP 2.5.1
+        uses: actions/checkout@v4
+        with:
+          repository: dortania/OpenCore-Legacy-Patcher
+          ref: 2.5.1
+          path: OCLP
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r OCLP/requirements.txt
+
+      - name: Build EFI for MacBook7,1
+        run: |
+          cd OCLP
+          python OpenCore-Patcher-GUI.command --build --model MacBook7,1 --verbose
+          test -f Build-Folder/OpenCore-Build/EFI/OC/config.plist
+          test -f Build-Folder/OpenCore-Build/EFI/BOOT/BOOTx64.efi
+          plutil -lint Build-Folder/OpenCore-Build/EFI/OC/config.plist
+
+      - name: Package EFI
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            OCLP/Build-Folder/OpenCore-Build/EFI \
+            EFI-MacBook7,1.zip
+
+      - name: Upload EFI
+        uses: actions/upload-artifact@v4
+        with:
+          name: EFI-MacBook7-1
+          path: EFI-MacBook7,1.zip
+          if-no-files-found: error
+          retention-days: 7
