@@ -13,10 +13,10 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Checkout my repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Checkout official OCLP 2.5.1
+      - name: Checkout official OCLP
         uses: actions/checkout@v4
         with:
           repository: dortania/OpenCore-Legacy-Patcher
@@ -33,24 +33,45 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r OCLP/requirements.txt
 
-      - name: Build EFI for MacBook7,1
+      - name: Build and locate EFI
+        shell: bash
         run: |
           cd OCLP
-          python OpenCore-Patcher-GUI.command --build --model MacBook7,1 --verbose
-          test -f Build-Folder/OpenCore-Build/EFI/OC/config.plist
-          test -f Build-Folder/OpenCore-Build/EFI/BOOT/BOOTx64.efi
-          plutil -lint Build-Folder/OpenCore-Build/EFI/OC/config.plist
 
-      - name: Package EFI
-        run: |
-          ditto -c -k --sequesterRsrc --keepParent \
-            OCLP/Build-Folder/OpenCore-Build/EFI \
-            EFI-MacBook7,1.zip
+          python OpenCore-Patcher-GUI.command \
+            --build --model MacBook7,1 --verbose
+
+          echo "=== BUILD DIRECTORY ==="
+          find Build-Folder/OpenCore-Build \
+            -maxdepth 5 -print | sort | head -200
+
+          CONFIG="$(find Build-Folder/OpenCore-Build \
+            -type f -path '*/OC/config.plist' -print -quit)"
+
+          if [[ -z "$CONFIG" ]]; then
+            echo "ERROR: config.plist not found"
+            exit 1
+          fi
+
+          EFI_DIR="${CONFIG%OC/config.plist}"
+
+          if [[ ! -f "${EFI_DIR}BOOT/BOOTx64.efi" ]]; then
+            echo "ERROR: BOOTx64.efi not found"
+            exit 1
+          fi
+
+          plutil -lint "$CONFIG"
+
+          mkdir -p EFI-OUT
+          cp -R "$EFI_DIR" EFI-OUT/EFI
+
+          cd EFI-OUT
+          zip -qr EFI-MacBook7,1.zip EFI
 
       - name: Upload EFI
         uses: actions/upload-artifact@v4
         with:
           name: EFI-MacBook7-1
-          path: EFI-MacBook7,1.zip
+          path: OCLP/EFI-OUT/EFI-MacBook7,1.zip
           if-no-files-found: error
           retention-days: 7
